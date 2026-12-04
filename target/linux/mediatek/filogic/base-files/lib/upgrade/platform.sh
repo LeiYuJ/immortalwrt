@@ -215,6 +215,7 @@ platform_do_upgrade() {
 	routerich,ax3000-ubootmod|\
 	routerich,be7200|\
 	wavlink,wn530be2b|\
+	wavlink,wn5100aps|\
 	snr,snr-cpe-ax2|\
 	teralink,tl3020-256mb|\
 	tplink,be450-ubi|\
@@ -488,6 +489,7 @@ platform_check_image() {
 	tplink,tl-xtr8488|\
 	wavlink,wl-wnt100x3-ubootmod|\
 	wavlink,wn530be2b|\
+	wavlink,wn5100aps|\
 	xiaomi,mi-router-ax3000t-ubootmod|\
 	xiaomi,redmi-router-ax6000-ubootmod|\
 	xiaomi,mi-router-wr30u-ubootmod|\
