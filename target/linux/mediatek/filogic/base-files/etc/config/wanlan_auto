@@ -1,0 +1,7 @@
+config settings 'settings'
+	option enabled '1'
+	# dhcp: probe upstream via DHCP; link: only check link; off: disable
+	option detect 'dhcp'
+	option iface 'wan'
+	option probe_timeout '5'
+	option debounce '5'

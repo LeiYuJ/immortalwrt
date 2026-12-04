@@ -1,0 +1,148 @@
+#!/bin/sh
+# Wavlink WN5100APS WAN/LAN auto detection for the 2.5G port (netdev "wan").
+# mode: dhcp probe at boot, link watchdog at runtime.
+
+. /lib/functions.sh
+
+CONF=wanlan_auto
+MODE_FILE=/tmp/wanlan.mode
+PROBE_LEASE=/tmp/wanlan-probe.lease
+PROBE_SCRIPT=/tmp/wanlan-probe.sh
+DOWN_FILE=/tmp/wanlan.down
+
+log() { logger -t wanlan-auto "$*"; }
+opt() { uci -q get $CONF.settings.$1; }
+
+board_ok() {
+	case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in
+		wavlink,wn5100aps|mediatek,mt7987a-spim-snand) return 0 ;;
+	esac
+	return 1
+}
+
+iface() { echo "$(opt iface 2>/dev/null || true)" | sed 's/^$/wan/'; }
+
+carrier() { [ "$(cat /sys/class/net/$(iface)/carrier 2>/dev/null)" = "1" ]; }
+
+brdev() {
+	uci -q show network | sed -n "s/^network\.\(@device\[[0-9]*\]\)\.name='br-lan'$/\1/p" | head -1
+}
+
+in_lan() {
+	local d="$(brdev)"
+	[ -n "$d" ] || return 1
+	uci -q get network.$d.ports | tr ' ' '\n' | grep -qx "$(iface)"
+}
+
+set_wan() {
+	local i="$(iface)"
+	uci -q delete network.wan
+	uci set network.wan=interface
+	uci set network.wan.device="$i"
+	uci set network.wan.proto='dhcp'
+	uci -q delete network.wan6
+	uci set network.wan6=interface
+	uci set network.wan6.device="$i"
+	uci set network.wan6.proto='dhcpv6'
+	local d="$(brdev)"
+	[ -n "$d" ] && uci -q del_list network.$d.ports="$i"
+	uci commit network
+	echo wan > "$MODE_FILE"
+	log "mode=WAN ($i -> wan/dhcp)"
+}
+
+set_lan() {
+	local i="$(iface)" d="$(brdev)"
+	[ -n "$d" ] || { log "no br-lan device"; return 1; }
+	uci -q delete network.wan
+	uci -q delete network.wan6
+	in_lan || uci add_list network.$d.ports="$i"
+	uci commit network
+	echo lan > "$MODE_FILE"
+	log "mode=LAN ($i -> br-lan)"
+}
+
+probe() {
+	cat > "$PROBE_SCRIPT" <<'EOS'
+#!/bin/sh
+[ "$1" = "bound" ] && echo "$ip" > /tmp/wanlan-probe.lease
+EOS
+	chmod +x "$PROBE_SCRIPT"
+	rm -f "$PROBE_LEASE"
+	udhcpc -n -q -t 3 -T 2 -i "$(iface)" -s "$PROBE_SCRIPT" >/dev/null 2>&1
+	[ -s "$PROBE_LEASE" ]
+}
+
+apply_boot() {
+	[ "$(opt enabled)" = "0" ] && { log "disabled"; return; }
+	local detect="$(opt detect)"; [ -z "$detect" ] && detect=dhcp
+	[ "$detect" = "off" ] && return
+	local timeout="$(opt probe_timeout)"; [ -z "$timeout" ] && timeout=5
+	local waited=0
+	while [ "$waited" -lt "$timeout" ] && ! carrier; do
+		sleep 1; waited=$((waited + 1))
+	done
+	if [ "$detect" = "link" ]; then
+		if carrier; then set_wan; else set_lan; fi
+	elif carrier && probe; then
+		set_wan
+	else
+		set_lan
+	fi
+}
+
+promote() {
+	# currently LAN but link came up: temporarily detach and probe DHCP
+	local i="$(iface)"
+	ip link set "$i" nomaster 2>/dev/null
+	ip addr flush dev "$i" 2>/dev/null
+	ip link set "$i" up 2>/dev/null
+	sleep 1
+	if probe; then
+		ip addr flush dev "$i" 2>/dev/null
+		set_wan
+		ubus call network reload >/dev/null 2>&1
+	else
+		ip addr flush dev "$i" 2>/dev/null
+		ip link set "$i" master br-lan 2>/dev/null
+	fi
+}
+
+watch() {
+	local detect="$(opt detect)"; [ -z "$detect" ] && detect=dhcp
+	[ "$detect" = "off" ] && return
+	local debounce="$(opt debounce)"; [ -z "$debounce" ] && debounce=5
+	local lastcar=0
+	while true; do
+		sleep 2
+		[ "$(opt enabled)" = "0" ] && continue
+		local cur="$(cat $MODE_FILE 2>/dev/null)"
+		if carrier; then
+			rm -f "$DOWN_FILE"
+			if [ "$lastcar" = "0" ] && [ "$cur" = "lan" ] && [ "$detect" = "dhcp" ]; then
+				promote
+			elif [ "$cur" != "wan" ]; then
+				if [ "$detect" = "link" ] || probe; then
+					set_wan
+					ubus call network reload >/dev/null 2>&1
+				fi
+			fi
+			lastcar=1
+		else
+			[ -f "$DOWN_FILE" ] || date +%s > "$DOWN_FILE"
+			local down=$(( $(date +%s) - $(cat "$DOWN_FILE") ))
+			if [ "$cur" = "wan" ] && [ "$down" -ge "$debounce" ]; then
+				set_lan
+				ubus call network reload >/dev/null 2>&1
+				rm -f "$DOWN_FILE"
+			fi
+			lastcar=0
+		fi
+	done
+}
+
+case "$1" in
+	boot)  board_ok && apply_boot ;;
+	watch) board_ok && watch ;;
+	*) echo "usage: $0 boot|watch"; exit 1 ;;
+esac
