@@ -3725,6 +3725,20 @@ define Device/routerich_ax3000-v1
 endef
 TARGET_DEVICES += routerich_ax3000-v1
 
+define Device/wavlink_wn5100aps-vendor
+  DEVICE_VENDOR := Wavlink
+  DEVICE_MODEL := WN5100APS
+  DEVICE_VARIANT := Vendor U-Boot (sysupgrade)
+  DEVICE_DTS := mt7987a-wavlink-wn5100aps-vendor
+  DEVICE_DTS_DIR := ../dts
+  BOARD_NAME := mediatek_mt7987a-spim-nand
+  SUPPORTED_DEVICES := mediatek,mt7987a-spim-snand wavlink,wn5100aps
+  KERNEL_LOADADDR := 0x40000000
+  IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
+  DEVICE_PACKAGES := mt7987-2p5g-phy-firmware kmod-mt7992-firmware kmod-spi-dev automount
+endef
+TARGET_DEVICES += wavlink_wn5100aps-vendor
+
 define Device/wavlink_wn5100aps
   DEVICE_VENDOR := Wavlink
   DEVICE_MODEL := WN5100APS

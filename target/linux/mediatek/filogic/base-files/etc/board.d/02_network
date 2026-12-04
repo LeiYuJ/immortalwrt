@@ -14,6 +14,9 @@ mediatek_setup_interfaces()
 	wavlink,wn5100aps)
 		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4 lan5" wan
 		;;
+	mediatek,mt7987a-spim-snand)
+		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4 lan5" wan
+		;;
 	abt,asr3000|\
 	buffalo,wsr-6000ax8|\
 	cmcc,rax3000m|\
