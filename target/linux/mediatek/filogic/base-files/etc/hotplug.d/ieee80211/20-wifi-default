@@ -1,5 +1,5 @@
 #!/bin/sh
-# Wavlink WN5100APS: bring up default open APs after wifi-scripts creates radios.
+# Wavlink WN5100APS: clear open APs after wifi-scripts creates radios.
 # SSID = WAVLINK-<last 4 hex of base MAC>, same for 2.4G/5G, no password.
 
 [ "$ACTION" = "add" ] || exit 0
@@ -12,30 +12,43 @@ esac
 [ -f /etc/config/wireless ] || exit 0
 
 mac=""
-for i in wan lan1 lan2 eth0; do
+for i in eth0 wan lan1; do
 	mac="$(cat /sys/class/net/$i/address 2>/dev/null)"
 	[ -n "$mac" ] && break
 done
-suffix="$(echo "$mac" | tr -d ':' | tail -c 4 | tr 'a-f' 'A-F')"
+suffix="$(printf %s "$mac" | tr -d ':' | tail -c 4 | tr 'a-f' 'A-F')"
 [ -n "$suffix" ] || suffix="0000"
 ssid="WAVLINK-$suffix"
 
 changed=0
 for r in $(uci show wireless 2>/dev/null | sed -n "s/^wireless\.\(radio[0-9]*\)=wifi-device$/\1/p"); do
-	uci show wireless 2>/dev/null | grep -q "\.device='$r'$" && continue
+	has=0
+	for ifc in $(uci show wireless 2>/dev/null | sed -n "s/^wireless\.\([^.=]*\)=wifi-iface$/\1/p"); do
+		[ "$(uci -q get wireless.$ifc.device)" = "$r" ] || continue
+		has=1
+		if [ "$(uci -q get wireless.$ifc.ssid)" = "ImmortalWrt" ]; then
+			uci set wireless.$ifc.ssid="$ssid"
+			uci set wireless.$ifc.encryption='none'
+			uci -q delete wireless.$ifc.key
+			changed=1
+		fi
+	done
+	if [ "$has" = "0" ]; then
+		uci set wireless.$r.disabled='0'
+		uci set wireless.default_$r=wifi-iface
+		uci set wireless.default_$r.device="$r"
+		uci set wireless.default_$r.mode='ap'
+		uci set wireless.default_$r.network='lan'
+		uci set wireless.default_$r.ssid="$ssid"
+		uci set wireless.default_$r.encryption='none'
+		uci set wireless.default_$r.disabled='0'
+		changed=1
+	fi
 	uci set wireless.$r.disabled='0'
-	uci set wireless.default_$r=wifi-iface
-	uci set wireless.default_$r.device="$r"
-	uci set wireless.default_$r.mode='ap'
-	uci set wireless.default_$r.network='lan'
-	uci set wireless.default_$r.ssid="$ssid"
-	uci set wireless.default_$r.encryption='none'
-	uci set wireless.default_$r.disabled='0'
-	changed=1
 done
 
 if [ "$changed" = "1" ]; then
 	uci commit wireless
-	logger -t wifi-default "created open AP ssid=$ssid"
+	logger -t wifi-default "open AP ssid=$ssid"
 	(sleep 1; /sbin/wifi reload) &
 fi

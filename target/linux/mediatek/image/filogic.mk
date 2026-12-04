@@ -3735,7 +3735,7 @@ define Device/wavlink_wn5100aps-vendor
   SUPPORTED_DEVICES := mediatek,mt7987a-spim-snand wavlink,wn5100aps
   KERNEL_LOADADDR := 0x40000000
   IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
-  DEVICE_PACKAGES := mt7987-2p5g-phy-firmware kmod-mt7992-firmware kmod-spi-dev automount
+  DEVICE_PACKAGES := mt7987-2p5g-phy-firmware airoha-en8811h-firmware kmod-phy-airoha-en8811h kmod-mt7992-23-firmware kmod-spi-dev automount
 endef
 TARGET_DEVICES += wavlink_wn5100aps-vendor
 
@@ -3762,7 +3762,7 @@ define Device/wavlink_wn5100aps
   IMAGE/sysupgrade.bin := append-kernel | \
 	fit gzip $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb external-with-rootfs | \
 	pad-rootfs | append-metadata
-  DEVICE_PACKAGES := mt7987-2p5g-phy-firmware kmod-mt7992-firmware kmod-spi-dev automount
+  DEVICE_PACKAGES := mt7987-2p5g-phy-firmware airoha-en8811h-firmware kmod-phy-airoha-en8811h kmod-mt7992-23-firmware kmod-spi-dev automount
 endef
 TARGET_DEVICES += wavlink_wn5100aps
 
